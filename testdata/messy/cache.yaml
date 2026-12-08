@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cache
+  namespace: default
+spec:
+  replicas: 2
+  serviceName: cache
+  selector:
+    matchLabels:
+      app: cache
+  template:
+    metadata:
+      labels:
+        app: cache
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: cache
+          image: redis:7.2-alpine
+          command: ["redis-server"]
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 30

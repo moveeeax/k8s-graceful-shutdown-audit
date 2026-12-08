@@ -1,0 +1,4 @@
+waivers:
+  - rule: GRACE_TOO_SHORT
+    workload: deployment/default/api
+    reason: "measured drain is 1s on this service; grace 10s is deliberate"

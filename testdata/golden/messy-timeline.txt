@@ -1,0 +1,25 @@
+Deployment default/api  grace=10s  preStop=exec 8s  propagation=5s(assumed)  min-drain=5s
+               0s                         13s
+  endpoints   [############                  ]
+  preStop     [##################            ]
+  app drain   [                  ############]
+  SIGKILL     [-----------------------X      ]  t=10s
+  -> SIGKILL at 10s cuts a drain that needs 13s (last request can arrive at 8s, +5s to finish)
+
+StatefulSet default/cache  grace=30s  preStop=sleep 30s  propagation=n/a  min-drain=5s
+               0s                         35s
+  endpoints   [                              ]  n/a, no Service selects this pod
+  preStop     [##########################    ]
+  app drain   [                          ####]
+  SIGKILL     [--------------------------X   ]  t=30s
+  -> preStop 30s runs to the end of the 30s grace period: the app never gets SIGTERM
+
+Deployment default/worker  grace=30s  preStop=none  propagation=5s(assumed)  min-drain=5s
+               0s                         30s
+  endpoints   [#####                         ]
+  preStop     [                              ]  missing
+  app drain   [##########                    ]
+  SIGKILL     [-----------------------------X]  t=30s
+  -> 25s of drain budget after the last request can arrive (5s needed)
+
+8 findings (3 error, 5 warning) in 3 workloads across 3 files

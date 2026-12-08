@@ -1,0 +1,109 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.23.x", "stable"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [[ -n "${unformatted}" ]]; then
+            echo "gofmt needed on:"
+            echo "${unformatted}"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -race -coverprofile=coverage.out ./...
+      - name: coverage summary
+        run: go tool cover -func=coverage.out | tail -1
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
+  selftest:
+    name: audit the fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: go build -o gsa ./cmd/k8s-graceful-shutdown-audit
+
+      - name: clean fixtures exit 0
+        run: ./gsa testdata/clean
+
+      - name: the fixed example exits 0
+        run: ./gsa examples/fixed-deployment.yaml
+
+      - name: messy fixtures exit 1
+        run: |
+          set +e
+          ./gsa testdata/messy
+          code=$?
+          set -e
+          test "${code}" -eq 1 || { echo "expected exit 1, got ${code}"; exit 1; }
+
+      - name: unparseable YAML exits 2
+        run: |
+          set +e
+          ./gsa testdata/cases/bad-tab.yaml
+          code=$?
+          set -e
+          test "${code}" -eq 2 || { echo "expected exit 2, got ${code}"; exit 1; }
+
+      - name: the timeline renders for a rendered stream
+        run: cat testdata/messy/api.yaml | ./gsa --stdin --timeline-only || test $? -eq 1
+
+      - name: sarif output is valid json
+        run: ./gsa --format sarif testdata/messy > out.sarif || test $? -eq 1; python3 -c "import json;json.load(open('out.sarif'))"
+
+  action:
+    name: composite action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: audit the clean fixtures through the action
+        uses: ./
+        with:
+          path: testdata/clean
+      - name: report the messy fixtures without blocking
+        id: messy
+        uses: ./
+        with:
+          path: testdata/messy
+          format: json
+          fail-on-findings: "false"
+      - name: the action reported findings
+        run: |
+          test "${{ steps.messy.outputs.exit-code }}" = "1"
+          test "${{ steps.messy.outputs.findings }}" = "8"

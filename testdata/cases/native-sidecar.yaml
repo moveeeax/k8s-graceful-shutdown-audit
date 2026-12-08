@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ingest
+  template:
+    metadata:
+      labels:
+        app: ingest
+    spec:
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        - name: fluentbit
+          image: fluent/fluent-bit:3.1.4
+          restartPolicy: Always
+      containers:
+        - name: ingest
+          image: ghcr.io/example/ingest:1.0.0
+          command: ["/app/ingest"]
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10

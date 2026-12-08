@@ -1,0 +1,135 @@
+name: k8s graceful shutdown audit
+description: Audit the pod shutdown path in Kubernetes manifests and fail the build when the drain arithmetic does not close.
+author: Michael Tarassov
+branding:
+  icon: clock
+  color: blue
+
+inputs:
+  path:
+    description: Manifest file or directory to audit.
+    required: false
+    default: "."
+  format:
+    description: Output format - table, json or sarif.
+    required: false
+    default: table
+  output-file:
+    description: Write the report to this file as well as the log. Required for uploading SARIF.
+    required: false
+    default: ""
+  min-drain:
+    description: Seconds the app needs to finish in-flight requests.
+    required: false
+    default: "5"
+  endpoint-propagation:
+    description: Assumed seconds for endpoint removal to reach every kube-proxy.
+    required: false
+    default: "5"
+  severity:
+    description: Minimum severity to report - info, warning or error.
+    required: false
+    default: info
+  fail-severity:
+    description: Minimum severity that fails the step - info, warning or error.
+    required: false
+    default: warning
+  ignore-rule:
+    description: Comma-separated rule IDs to skip.
+    required: false
+    default: ""
+  timeline-only:
+    description: Print the shutdown timeline per workload instead of the findings table.
+    required: false
+    default: "false"
+  config:
+    description: Waiver file. Defaults to .k8s-shutdown-audit.yml when present.
+    required: false
+    default: ""
+  fail-on-findings:
+    description: Fail the step when findings are reported. Set to false to report without blocking.
+    required: false
+    default: "true"
+  go-version:
+    description: Go version used to build the audit binary.
+    required: false
+    default: "1.23"
+
+outputs:
+  exit-code:
+    description: 0 clean, 1 findings, 2 error.
+    value: ${{ steps.audit.outputs.exit-code }}
+  findings:
+    description: Number of reported findings, or empty when the format is not json.
+    value: ${{ steps.audit.outputs.findings }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: ${{ inputs.go-version }}
+        cache: false
+
+    - name: Build the audit binary
+      shell: bash
+      run: |
+        set -euo pipefail
+        go build -o "${RUNNER_TEMP}/k8s-graceful-shutdown-audit" \
+          "${GITHUB_ACTION_PATH}/cmd/k8s-graceful-shutdown-audit"
+
+    - name: Audit the shutdown path
+      id: audit
+      shell: bash
+      run: |
+        set -uo pipefail
+        args=(
+          --format "${{ inputs.format }}"
+          --min-drain "${{ inputs.min-drain }}"
+          --endpoint-propagation "${{ inputs.endpoint-propagation }}"
+          --severity "${{ inputs.severity }}"
+          --fail-severity "${{ inputs.fail-severity }}"
+        )
+        if [[ -n "${{ inputs.ignore-rule }}" ]]; then
+          args+=(--ignore-rule "${{ inputs.ignore-rule }}")
+        fi
+        if [[ -n "${{ inputs.config }}" ]]; then
+          args+=(--config "${{ inputs.config }}")
+        fi
+        if [[ "${{ inputs.timeline-only }}" == "true" ]]; then
+          args+=(--timeline-only)
+        fi
+
+        report="${RUNNER_TEMP}/shutdown-report"
+        # The audit exits 1 on findings, which is information, not a crash.
+        # GitHub runs composite steps under `bash -e`, so the exit code has to
+        # be captured before the shell gets a chance to abort the step.
+        set +e
+        "${RUNNER_TEMP}/k8s-graceful-shutdown-audit" "${args[@]}" "${{ inputs.path }}" | tee "${report}"
+        code=${PIPESTATUS[0]}
+        set -e
+
+        echo "exit-code=${code}" >> "${GITHUB_OUTPUT}"
+
+        findings=""
+        if [[ "${{ inputs.format }}" == "json" ]]; then
+          findings=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["summary"]["findings"])' "${report}" 2>/dev/null || echo "")
+        fi
+        echo "findings=${findings}" >> "${GITHUB_OUTPUT}"
+
+        if [[ -n "${{ inputs.output-file }}" ]]; then
+          mkdir -p "$(dirname "${{ inputs.output-file }}")"
+          cp "${report}" "${{ inputs.output-file }}"
+        fi
+
+        if [[ "${code}" == "2" ]]; then
+          echo "::error::k8s-graceful-shutdown-audit could not complete; see the log above."
+          exit 2
+        fi
+        if [[ "${code}" == "1" ]]; then
+          echo "::warning::The pod shutdown path has findings at or above ${{ inputs.fail-severity }}."
+          if [[ "${{ inputs.fail-on-findings }}" == "true" ]]; then
+            exit 1
+          fi
+        fi
+        exit 0

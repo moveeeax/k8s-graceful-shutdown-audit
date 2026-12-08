@@ -1,0 +1,50 @@
+
+testdata/messy/api.yaml
+  warning NO_PDB                       Deployment default/api
+          testdata/messy/api.yaml:7
+          3 replicas behind Service api with no matching PodDisruptionBudget: a node drain can
+          evict every replica at once, and no grace period saves you from that
+          | replicas: 3
+  error   MAXUNAVAILABLE_TOO_HIGH      Deployment default/api
+          testdata/messy/api.yaml:11
+          maxUnavailable 100% of 3 replicas allows 3 pods down at once, which is all of them:
+          there is no healthy replica left to take traffic during the shutdown window
+          | maxUnavailable: 100%
+  error   GRACE_TOO_SHORT              Deployment default/api
+          testdata/messy/api.yaml:20
+          grace is 10s but the shutdown path needs 13s: preStop 8s + endpoint propagation 5s +
+          drain 5s. SIGKILL at 10s cuts a drain that needs 13s (last request can arrive at 8s,
+          +5s to finish)
+          | terminationGracePeriodSeconds: 10
+  warning READINESS_COARSER_THAN_GRACE Deployment default/api
+          testdata/messy/api.yaml:27
+          readiness takes up to 30s to fail (periodSeconds 10 x failureThreshold 3) but the
+          grace period is 10s, so container "api" is still Ready when it is killed
+          | readinessProbe:
+  warning SIDECAR_EXITS_FIRST          Deployment default/api
+          testdata/messy/api.yaml:37
+          sidecar "metrics" has no preStop hook while the app drains for up to 13s: it can exit
+          first and take the proxy or exporter the app is still using with it
+          | - name: metrics
+
+testdata/messy/cache.yaml
+  error   GRACE_SHORTER_THAN_PRESTOP   StatefulSet default/cache
+          testdata/messy/cache.yaml:23
+          preStop sleeps 30s inside a 30s grace period, so the hook is cut off at 30s and
+          container "cache" never gets a usable SIGTERM window: the app is killed without being
+          asked to stop
+          | preStop:
+
+testdata/messy/worker.yaml
+  warning NO_PRESTOP                   Deployment default/worker
+          testdata/messy/worker.yaml:17
+          container "worker" serves Service worker but has no preStop hook: endpoint removal
+          races SIGTERM, so requests keep arriving at a container that is already shutting down
+          | - name: worker
+  warning SIGTERM_IGNORED_IMAGE        Deployment default/worker
+          testdata/messy/worker.yaml:19
+          container "worker" runs "sh", so PID 1 is a shell that does not forward SIGTERM to
+          /app/worker: prefix the command with exec
+          | command: ["/bin/sh", "-c", "/app/worker --queue jobs"]
+
+8 findings (3 error, 5 warning) in 3 workloads across 3 files

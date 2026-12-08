@@ -1,0 +1,14 @@
+# Built binaries, anchored to the repository root so the pattern cannot also
+# match the cmd/k8s-graceful-shutdown-audit source directory.
+/k8s-graceful-shutdown-audit
+/gsa
+/dist/
+
+# Reports produced by a local run.
+/coverage.out
+/*.sarif
+/out.sarif
+/shutdown.sarif
+
+# Fixtures are part of the test suite and are always tracked.
+!testdata/**

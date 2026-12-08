@@ -1,0 +1,10 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tabbed
+spec:
+  template:
+    spec:
+	    containers:
+        - name: app
+          image: busybox

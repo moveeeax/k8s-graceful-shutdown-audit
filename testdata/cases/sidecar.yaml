@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: checkout
+          image: ghcr.io/example/checkout:1.0.0
+          command: ["/app/checkout"]
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+        - name: envoy
+          image: envoyproxy/envoy:v1.31.0
+          command: ["/usr/local/bin/envoy", "-c", "/etc/envoy/envoy.yaml"]

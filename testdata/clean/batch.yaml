@@ -1,0 +1,22 @@
+# A CronJob takes no traffic, so endpoint propagation does not apply and a
+# missing preStop hook is not a finding.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly-report
+  namespace: default
+spec:
+  schedule: "0 2 * * *"
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: nightly-report
+        spec:
+          restartPolicy: OnFailure
+          terminationGracePeriodSeconds: 60
+          containers:
+            - name: report
+              image: ghcr.io/example/report:2.0.0
+              command: ["/bin/sh", "-c", "exec /app/report --once"]

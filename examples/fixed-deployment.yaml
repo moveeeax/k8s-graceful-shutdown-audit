@@ -1,0 +1,79 @@
+# The same workload with the shutdown path closed. The diff against
+# broken-deployment.yaml is the entire point of the tool:
+#
+#   - grace period 10s -> 45s, so there is room for the hook plus the drain
+#   - a preStop sleep that absorbs the endpoint propagation delay
+#   - exec form, so the server itself receives SIGTERM
+#   - a readiness probe fast enough to matter during shutdown
+#   - a preStop hook on the sidecar, which otherwise exits first
+#   - maxUnavailable 1 and a PodDisruptionBudget
+#
+#   $ k8s-graceful-shutdown-audit examples/fixed-deployment.yaml
+#   no shutdown findings in 1 workload across 1 file
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: shop
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: checkout
+          image: ghcr.io/example/checkout:2.7.0
+          command: ["/app/checkout", "--listen", ":8080"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10
+        - name: envoy
+          image: envoyproxy/envoy:v1.31.0
+          lifecycle:
+            preStop:
+              # Outlive the app's drain: the app is still answering through it.
+              sleep:
+                seconds: 25
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: shop
+spec:
+  selector:
+    app: checkout
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: checkout
+  namespace: shop
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: checkout

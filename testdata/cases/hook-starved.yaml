@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gateway
+  namespace: default
+  labels:
+    app: gateway
+spec:
+  terminationGracePeriodSeconds: 30
+  containers:
+    - name: gateway
+      image: ghcr.io/example/gateway:2.2.0
+      command: ["/app/gateway"]
+      lifecycle:
+        preStop:
+          exec:
+            command: ["/bin/sh", "-c", "sleep 30"]

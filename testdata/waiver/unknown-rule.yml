@@ -1,0 +1,4 @@
+waivers:
+  - rule: GRACE_TOO_LONG
+    workload: deployment/default/api
+    reason: "typo in the rule name"

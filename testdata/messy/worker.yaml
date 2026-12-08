@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/example/worker:3.1.0
+          command: ["/bin/sh", "-c", "/app/worker --queue jobs"]
+          ports:
+            - containerPort: 9000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker
+  namespace: default
+spec:
+  selector:
+    app: worker
+  ports:
+    - port: 80
+      targetPort: 9000

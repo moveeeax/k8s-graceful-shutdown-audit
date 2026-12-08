@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet
+  namespace: default
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: fleet
+  template:
+    metadata:
+      labels:
+        app: fleet
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: fleet
+          image: ghcr.io/example/fleet:1.0.0
+          command: ["/app/fleet"]
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 10

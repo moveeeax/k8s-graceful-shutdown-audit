@@ -22,6 +22,7 @@ const DefaultGracePeriod = 30
 // warnings are races that depend on cluster timing.
 type Severity int
 
+// Severity levels, ordered so that a threshold comparison works.
 const (
 	SevInfo Severity = iota
 	SevWarning
@@ -70,6 +71,8 @@ type Finding struct {
 // ContainerRole distinguishes the containers whose shutdown behaviour differs.
 type ContainerRole string
 
+// Container roles. The first regular container is treated as the one serving
+// traffic; later ones are sidecars.
 const (
 	RoleMain    ContainerRole = "container"
 	RoleSidecar ContainerRole = "sidecar"

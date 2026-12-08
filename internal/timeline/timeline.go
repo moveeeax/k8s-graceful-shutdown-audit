@@ -30,6 +30,7 @@ const BarWidth = 30
 // has a duration we can put on the timeline.
 type HookKind string
 
+// The preStop handler forms a manifest can declare.
 const (
 	HookNone    HookKind = "none"
 	HookSleep   HookKind = "sleep"

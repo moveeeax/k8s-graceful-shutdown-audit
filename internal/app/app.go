@@ -307,13 +307,13 @@ func gather(opt options, deps Deps, paths []string) ([]parse.Source, error) {
 	}
 }
 
-func filterSeverity(findings []model.Finding, min model.Severity) []model.Finding {
-	if min == model.SevInfo {
+func filterSeverity(findings []model.Finding, minSev model.Severity) []model.Finding {
+	if minSev == model.SevInfo {
 		return findings
 	}
 	out := make([]model.Finding, 0, len(findings))
 	for _, f := range findings {
-		if f.Severity >= min {
+		if f.Severity >= minSev {
 			out = append(out, f)
 		}
 	}

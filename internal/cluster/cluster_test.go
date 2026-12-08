@@ -138,6 +138,6 @@ func TestListAllNamespaces(t *testing.T) {
 	}
 }
 
-func TestClientSatisfiesLister(t *testing.T) {
+func TestClientSatisfiesLister(_ *testing.T) {
 	var _ Lister = NewWithClientset(fake.NewSimpleClientset())
 }

@@ -186,7 +186,6 @@ func clean(m *metav1.ObjectMeta) {
 	m.ResourceVersion = ""
 	m.UID = ""
 	m.Generation = 0
-	m.SelfLink = ""
 	delete(m.Annotations, "kubectl.kubernetes.io/last-applied-configuration")
 	if len(m.Annotations) == 0 {
 		m.Annotations = nil
